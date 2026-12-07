@@ -11,6 +11,9 @@ import { findSlotAtTime, heliusRpc } from './rpc';
 // and correctness doesn't depend on the order transactions arrive within the stream.
 export const REWIND_SLOTS = 300;
 
+// Pad the historical timestamp boundary (~2 minutes at 200ms slots), independently of replay.
+const HISTORICAL_LOOKBACK_SLOTS = 600;
+
 export function buildRequest(mints: string[], fromSlot?: number): SubscribeRequest {
   return {
     transactions: {
@@ -131,13 +134,13 @@ async function main() {
   }
 }
 
-// 30 days before H by block timestamp, started ~2 minutes early because blockTime is an estimate.
+// 30 days before H by block timestamp, padded because blockTime is an estimate.
 async function historicalStart(rpc: ReturnType<typeof heliusRpc>, h: number): Promise<number> {
   const hTime = await rpc.getBlockTime(h);
   if (hTime === null) throw new Error(`no blockTime for handoff slot ${h}`);
   const target = hTime - 30 * 24 * 3600;
   const guess = h - Math.ceil((30 * 24 * 3600) / 0.15); // generous lower bound for the search
-  return Math.max(0, (await findSlotAtTime(rpc, target, guess, h)) - 600);
+  return Math.max(0, (await findSlotAtTime(rpc, target, guess, h)) - HISTORICAL_LOOKBACK_SLOTS);
 }
 
 async function otherConnection(): Promise<Db> {
