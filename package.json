@@ -1,0 +1,27 @@
+{
+  "name": "helius-token-transfer-index",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reference implementation for a 30-day token-transfer index on Solana using Helius LaserStream gRPC and archival RPC",
+  "type": "commonjs",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "start": "tsx src/live.ts"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bs58": "^6.0.0",
+    "helius-laserstream": "^2.0.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.2",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
