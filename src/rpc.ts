@@ -57,24 +57,41 @@ export async function withRetry<T>(fn: () => Promise<T>, attempts = 6, baseMs = 
   }
 }
 
-/** First produced slot at or after `slot`, searching up to `limit` slots ahead. */
-async function firstBlockFrom(rpc: ArchiveRpc, slot: number, limit = 200): Promise<number> {
-  const blocks = await withRetry(() => rpc.getBlocks(slot, slot + limit));
-  if (!blocks.length) throw new Error(`no produced block in [${slot}, ${slot + limit}]`);
-  return blocks[0];
+/** First produced slot in [start, end]. Page so each RPC returns at most 200 slots. */
+async function firstBlockInRange(rpc: ArchiveRpc, start: number, end: number): Promise<number | undefined> {
+  for (let slot = start; slot <= end; slot += 200) {
+    const blocks = await withRetry(() => rpc.getBlocks(slot, Math.min(slot + 199, end)));
+    if (blocks.length) return blocks[0];
+  }
+  return undefined;
 }
 
 /**
- * Lowest produced slot in [lo, hi] whose blockTime >= unixSeconds (binary search).
- * blockTime is an estimate, so callers should start a little earlier than this.
+ * Lowest produced slot in [lo, hi] whose blockTime >= unixSeconds, assuming
+ * nondecreasing block times. Throws if there is no match or a needed time is missing.
+ * Block times are estimates, so callers should start a little earlier than the result.
  */
 export async function findSlotAtTime(rpc: ArchiveRpc, unixSeconds: number, lo: number, hi: number): Promise<number> {
-  while (lo < hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    const block = await firstBlockFrom(rpc, mid);
+  let left = lo;
+  let right = hi;
+  let match: number | undefined;
+  while (left <= right) {
+    const mid = left + Math.floor((right - left) / 2);
+    const block = await firstBlockInRange(rpc, mid, right);
+    if (block === undefined) {
+      right = mid - 1;
+      continue;
+    }
     const t = await withRetry(() => rpc.getBlockTime(block));
-    if (t !== null && t >= unixSeconds) hi = Math.min(block, mid);
-    else lo = Math.max(block, mid) + 1;
+    if (t === null) throw new Error(`no blockTime for slot ${block}`);
+    if (t >= unixSeconds) {
+      match = block;
+      // No produced slots between mid and block: an earlier match must be below mid.
+      right = mid - 1;
+    } else {
+      left = block + 1;
+    }
   }
-  return lo;
+  if (match === undefined) throw new Error(`no produced block at or after timestamp ${unixSeconds} in [${lo}, ${hi}]`);
+  return match;
 }
